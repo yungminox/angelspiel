@@ -1,0 +1,5 @@
+node_modules/
+# 56 MB, fremdes Programm: nicht ins Repo
+werkzeug/cloudflared.exe
+*.exe
+*.zip

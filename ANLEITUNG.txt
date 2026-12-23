@@ -1,0 +1,39 @@
+BERGSEE - ZUSAMMEN ANGELN
+=========================
+
+Ihr braucht: Windows 10 oder 11 (64 Bit), Internet und alle dieselbe Datei "Bergsee-Angelspiel.exe".
+
+STARTEN
+1. Bergsee-Angelspiel.exe doppelklicken. Es wird nichts installiert. Der Start dauert ein paar Sekunden.
+2. Windows warnt vielleicht: "Der Computer wurde durch Windows geschützt". Das kommt, weil das Spiel
+   nicht mit einem gekauften Zertifikat unterschrieben ist. Nur wenn du die Datei direkt von deinem
+   Freund bekommen hast: "Weitere Informationen", dann "Trotzdem ausführen".
+
+EINER ERÖFFNET (Gastgeber)
+1. Namen eingeben, "Spiel eröffnen", "Los geht's". Du kannst sofort spielen.
+2. Der Einladungscode braucht meist einige Minuten (höchstens 15). Sobald er gilt, oben rechts
+   "Code kopieren" und an deine Freunde schicken.
+3. Das Spiel muss offen bleiben, solange ihr spielt. Bei jedem Eröffnen gibt es einen neuen Code.
+Gib den Code nur Freunden. Wer ihn hat, kann mitspielen. Die Verbindung läuft über Cloudflare.
+
+DIE ANDEREN SPIELEN MIT
+1. Namen eingeben, "Mitspielen", Code einfügen, fertig. Höchstens 5 Spieler zusammen.
+
+WAS TEILT IHR?
+Gemeinsam: Geld, Hütte, Kühlbox, Räucherofen, Trophäen, Aufträge, Lieferungen, Wetter und Uhrzeit.
+Eigenes:   Rucksack, Ausrüstung, Kleidung, Hunger und Fangbuch.
+Die Welt wird beim Gastgeber gespeichert, dein Rucksack auf deinem PC.
+
+TASTEN
+W A S D        laufen, mit Umschalt rennen          Maus ziehen   umsehen
+Leertaste      halten und loslassen: auswerfen      Leertaste     beim Biss: anschlagen
+A und D        den Fisch in der Mitte halten        E             benutzen, öffnen, sprechen
+Q              Rucksack                             T             Telefon (Zutaten bestellen)
+F              am Lagerfeuer hinsetzen              V             Ansicht wechseln
+Enter          Nachricht schreiben                  F11           Vollbild
+
+WENN ES NICHT KLAPPT
+- "Der Einladungscode stimmt nicht": den ganzen Code kopieren, auch den Teil nach dem #.
+- "Das Spiel ist nicht erreichbar": Hat der Gastgeber das Spiel noch offen? Sonst neu eröffnen, neuer Code.
+- "Verschiedene Versionen": Alle brauchen genau dieselbe EXE.
+- Ruckelt es: Einstellungen, dort Spiegelung und Schatten auf "Aus" und die Auflösung kleiner stellen.

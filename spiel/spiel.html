@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bergsee: Angelspiel</title>
+<style>
+:root{--ink:#3b2a22;--paper:#fbf3e2;--accent:#c4501f}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;overflow:hidden;background:#e9cf9d;color:var(--ink);font:15px/1.4 "Segoe UI",system-ui,sans-serif}
+canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+canvas#view:active{cursor:grabbing}
+button,select{font:inherit;color:inherit;background:#fffaf0;border:2px solid var(--ink);border-radius:5px;padding:5px 10px;cursor:pointer}
+button:hover,select:hover{background:#ffe9bd}
+button:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:#fff}
+#links{position:fixed;left:14px;top:14px;z-index:2;display:grid;gap:6px;justify-items:start;max-width:calc(100vw - 150px)}#cams{display:flex;gap:6px;flex-wrap:wrap}
+#right{position:fixed;right:14px;top:14px;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+#opts{background:var(--paper);border:2px solid var(--ink);border-radius:6px;padding:12px;display:grid;grid-template-columns:auto auto;gap:8px 12px;align-items:center}
+#opts[hidden]{display:none}
+#fps{font-size:13px;grid-column:1/-1}
+#hud{font-size:14px;background:var(--paper);border:2px solid var(--ink);border-radius:5px;padding:6px 10px;max-width:min(420px,calc(100vw - 28px))}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#labels div{position:absolute;left:0;top:0;background:var(--paper);border:2px solid var(--ink);border-radius:4px;padding:1px 7px;font-size:13px;font-weight:600;white-space:nowrap}
+#right{z-index:2}
+#load,#err{position:fixed;inset:0;display:grid;place-items:center;background:var(--paper);padding:40px;text-align:center;z-index:9;font-size:18px}
+#err{display:none;z-index:10}
+</style>
+<script type="importmap">{"imports":{"three":"./three/three.module.js","three/addons/":"./three/addons/"}}</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="labels"></div>
+<div id="links"><div id="cams">
+  <button data-cam="walk">Zu Fuß</button><button data-cam="all">Überblick</button><button data-cam="hut">Hütte</button><button data-cam="fall">Wasserfall</button><button data-cam="arms">Seitenarme</button><button data-cam="fly">Rundflug</button><button id="lab" aria-pressed="false">Angelplätze</button>
+</div><div id="hud"></div></div>
+<div id="right">
+  <button id="optb" aria-expanded="false">Einstellungen</button>
+  <div id="opts" hidden>
+    <label for="oR">Spiegelung</label><select id="oR"><option value="0">Aus</option><option value="1">Normal</option><option value="2">Hoch</option></select>
+    <label for="oS">Schatten</label><select id="oS"><option value="0">Aus</option><option value="1">Normal</option><option value="2">Hoch</option></select>
+    <label for="oV">Vegetation</label><select id="oV"><option value="0">Wenig</option><option value="1">Normal</option><option value="2">Dicht</option></select>
+    <label for="oA">Auflösung</label><select id="oA"><option value="0.7">70 %</option><option value="0.85">85 %</option><option value="1">100 %</option></select>
+    <label for="tgesamt">Ton gesamt</label><input type="range" id="tgesamt" min="0" max="100">
+    <label for="tumgebung">Natur und Wetter</label><input type="range" id="tumgebung" min="0" max="100">
+    <label for="teffekte">Geräusche</label><input type="range" id="teffekte" min="0" max="100">
+    <label for="tmusik">Musik</label><input type="range" id="tmusik" min="0" max="100">
+    <div id="fps"></div>
+    <button id="heim" style="grid-column:1/-1">Zum Startmenü</button>
+  </div>
+</div>
+<div id="load">Das Tal wird gemalt …</div>
+<div id="err"></div>
+<script>
+function fail(t){const e=document.getElementById('err');e.style.display='grid';e.textContent=t}
+addEventListener('error',e=>fail('Das Spiel konnte nicht starten. Details: '+(e.message||'Datei nicht geladen: '+(e.target&&e.target.src||''))),true);
+addEventListener('unhandledrejection',e=>fail('Fehler beim Aufbau: '+(e.reason&&e.reason.message||e.reason)));
+</script>
+<script src="maps.js"></script>
+<script src="textures.js"></script>
+<script src="comic.js"></script>
+<script src="gelaende.js"></script>
+<script src="bauten.js"></script>
+<script src="foliage.js"></script>
+<script src="water.js"></script>
+<script src="huette.js"></script>
+<script src="feuer.js"></script>
+<script src="figuren.js"></script>
+<script src="lieferwagen.js"></script>
+<script src="ausbau.js"></script>
+<script src="regeln.js"></script>
+<script src="wetter.js"></script>
+<script src="glueck.js"></script>
+<script src="auftraege.js"></script>
+<script src="tal.js"></script>
+<script src="angeln.js"></script>
+<script src="fische.js"></script>
+<script src="symbole.js"></script>
+<script src="menues.js"></script>
+<script src="himmel.js"></script>
+<script src="klang.js"></script>
+<script src="automat.js"></script>
+<script src="anbau.js"></script>
+<script src="einbau.js"></script>
+<script src="sprung.js"></script>
+<script src="strandgut.js"></script>
+<script src="abgleich.js"></script>
+<script src="verbindung.js"></script>
+<script src="mitspieler.js"></script>
+<script src="koopmenue.js"></script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const $=id=>document.getElementById(id),V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const M=MAPS[1],S=STYLES[2],time={value:0},HALF=110;
+const opt={R:1,S:1,V:1,A:1};
+try{Object.assign(opt,JSON.parse(localStorage.getItem('grafik')||'{}'))}catch(e){}
+
+const renderer=new THREE.WebGLRenderer({canvas:$('view'),antialias:true,powerPreference:'high-performance'});
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.shadowMap.autoUpdate=false;
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(55,1,.15,900);
+const orbit=new OrbitControls(camera,renderer.domElement);orbit.minDistance=5;orbit.maxDistance=240;orbit.enableDamping=true;
+await new Promise(r=>setTimeout(r,30)); // Ladehinweis zeigen
+
+/* ---------- Welt ---------- */
+const C=makeComic(THREE,S,time),col=S.colors;
+const himmel=makeHimmel({THREE,C,S,scene,camera,renderer,map:M,ground:(x,z)=>ground(x,z)}),sun=himmel.sonne,sunDir=himmel.richtung;sun.castShadow=true;scene.add(himmel.group,sun,sun.target);
+const terrain=buildTerrain({THREE,map:M,C,seg:220});scene.add(terrain);
+const huts=buildHuts({THREE,map:M,C});scene.add(huts.group);
+const cab=M.cabin,cs=Math.sin(cab.rot),cc=Math.cos(cab.rot),toCab=(x,z)=>[(x-cab.x)*cc-(z-cab.z)*cs,(x-cab.x)*cs+(z-cab.z)*cc];
+const hut=buildCabin({THREE,map:M,C});scene.add(hut.group);huts.decks.push(...hut.decks);
+M.campfire={x:cab.x+8.5*cc+6.5*cs,z:cab.z-8.5*cs+6.5*cc,rot:cab.rot};
+const camp=buildCampfire({THREE,C,map:M,...M.campfire});scene.add(camp.group);
+const flames=hut.fireSpots.map(p=>{const f=makeFire({THREE,C,scale:p.scale,sparks:false});f.group.position.set(p.x,p.y,p.z);scene.add(f.group);return f});
+const plants=buildFoliage({THREE,map:M,C,quality:opt.V});scene.add(plants.group);
+const water=buildWater({THREE,map:M,C,renderer,scene,sunDir});scene.add(water.group);
+water.chimney(hut.chimney.x,hut.chimney.y,hut.chimney.z);
+for(const o of plants.mirrorHidden||[])water.hideInMirror(o);
+for(const o of himmel.nichtSpiegeln)water.hideInMirror(o);
+
+
+/* ---------- Schatten: nah scharf beim Laufen, weit im Überblick ---------- */
+const shC=V(1e6,0,0),shD=V(0,0,0);let shH=0;
+function shadow(cx,cz,half,force){
+  if(!opt.S)return;
+  if(!force&&half===shH&&shD.dot(sunDir)>.9998&&Math.hypot(cx-shC.x,cz-shC.z)<half*.25)return;
+  shH=half;shC.set(cx,0,cz);shD.copy(sunDir);sun.target.position.copy(shC);sun.position.copy(sunDir).multiplyScalar(210).add(shC);
+  const c=sun.shadow.camera;c.left=c.bottom=-half;c.right=c.top=half;c.near=20;c.far=420;c.updateProjectionMatrix();
+  sun.shadow.normalBias=half>100?.35:.09;sun.shadow.bias=-.0005;renderer.shadowMap.needsUpdate=true;
+}
+
+/* ---------- Kollision ---------- */
+const grid=new Map(),gk=(x,z)=>Math.floor(x/6)*1000+Math.floor(z/6);
+for(const c of [...plants.colliders,...camp.colliders]){const k=gk(c.x,c.z);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(c)}
+const R=.35;
+function wallAt(x,z,r){const [lx,lz]=toCab(x,z);if(Math.abs(lx)>9||Math.abs(lz)>9)return false;
+  const hit=w=>Math.abs(lx-w.x)<w.hx+r&&Math.abs(lz-w.z)<w.hz+r;return hut.walls.some(hit)||(!hut.door.open&&hit(hut.doorWall)&&!inTuer())}
+const inTuer=()=>{const [lx,lz]=toCab(pl.x,pl.z),w=hut.doorWall;return Math.abs(lx-w.x)<w.hx+R&&Math.abs(lz-w.z)<w.hz+R};
+function deckAt(x,z){let y=null;for(const d of huts.decks){const a=(x-d.x)*d.s+(z-d.z)*d.c,b=(x-d.x)*d.c-(z-d.z)*d.s;if(a>-.35&&a<d.len+.1&&Math.abs(b)<d.w/2-.1){const v=d.y(Math.max(0,Math.min(1,a/d.len)));if(y===null||v>y)y=v}}return y}
+function ground(x,z){const d=deckAt(x,z),h=M.height(x,z);return d===null?h:Math.max(d,h)}
+function blocked(x,z,y){
+  if(Math.abs(x)>107||Math.abs(z)>107)return true;
+  if(wallAt(x,z,R))return true;
+  const deck=deckAt(x,z),g=ground(x,z);
+  if(deck===null&&M.level(x,z)-M.height(x,z)>.6&&M.water(x,z)<0)return true;
+  if(deck===null&&M.slopeOk&&!M.slopeOk(x,z))return true;
+  if(g-y>.65)return true;
+  if(van&&van.phase&&van.m.colliders.some(c=>{const q=lokal(van,c);return(q.x-x)**2+(q.z-z)**2<(c.r+R)**2&&(q.x-pl.x)**2+(q.z-pl.z)**2>(q.x-x)**2+(q.z-z)**2}))return true;
+  for(const c of anbauK){const n=(c.x-x)**2+(c.z-z)**2;if(n<(c.r+R)**2&&(c.x-pl.x)**2+(c.z-pl.z)**2>n)return true}
+  for(const k of kundschaft.values())if(Math.hypot(k.x-x,k.z-z)<.3+R&&Math.hypot(k.x-pl.x,k.z-pl.z)>Math.hypot(k.x-x,k.z-z))return true;
+  const p=!hut.inside(x,z)&&andere?.kollidiert(x,z,R);if(p&&Math.hypot(p.x-pl.x,p.z-pl.z)>Math.hypot(p.x-x,p.z-z))return true;
+  if(deck===null)for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(const c of grid.get(gk(x+i*6,z+j*6))||[])if((c.x-x)**2+(c.z-z)**2<(c.r+R)**2)return true;
+  return false;
+}
+const pl={x:0,z:0,y:0,yaw:0,pitch:0,bob:0},kundschaft=new Map();let anbauK=[],andere=null;
+
+/* ---------- Fischstand und Lieferwagen ---------- */
+// Punkt aus dem System eines Objekts {x,z,rot} in die Welt; vorn ist +z
+const lokal=(o,p)=>({x:o.x+p.x*Math.cos(o.rot)+p.z*Math.sin(o.rot),z:o.z-p.x*Math.sin(o.rot)+p.z*Math.cos(o.rot)});
+let stand=null,van=null,automat=null;
+if(M.road&&window.makeVan){
+  const s=M.road.stand,m=makeStand({THREE,C});m.group.position.set(s.x,M.height(s.x,s.z),s.z);m.group.rotation.y=s.rot;scene.add(m.group);
+  stand={m,punkt:lokal(s,m.sellPoint)};
+  for(const c of m.colliders){const q={...lokal(s,c),r:c.r},k=gk(q.x,q.z);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(q)}
+  // Spielautomat neben dem Fischstand
+  const ao={...lokal(s,{x:-4.4,z:.5}),rot:s.rot+.25},am=makeAutomat({THREE,C});am.group.position.set(ao.x,M.height(ao.x,ao.z),ao.z);am.group.rotation.y=ao.rot;scene.add(am.group);automat={m:am,...ao,punkt:lokal(ao,am.punkt)};
+  for(const c of am.colliders){const q={...lokal(ao,c),r:c.r},k=gk(q.x,q.z);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(q)}
+  const w=makeVan({THREE,C});w.group.rotation.order='YXZ';w.group.visible=false;scene.add(w.group);
+  van={m:w,phase:null,d:0,v:0,x:0,z:0,rot:0,punkt:{x:1e6,z:0},hupe:0}; // phase: null weg, 'her', 'da', 'weg'
+}
+/* ---------- Ausbau der Hütte, Strandgut, springende Fische ---------- */
+const einbau=makeEinbau({THREE,C,hut}),anbau=makeAnbau({THREE,C,hut,map:M,ground,stand:M.road.stand}),wandBasis=[...hut.walls];scene.add(einbau.group,anbau.group);
+const gut=makeStrandgut({THREE,C,map:M,water}),sprung=makeSprung({THREE,C,water});scene.add(gut.group,sprung.group);
+let hausK='';
+// Zeigt den Ausbau aus dem Spielstand; sofort: ohne Aufbau-Bewegung
+function haus(sofort){
+  const t=new Set(st.huette.teile),n=AUSBAU.stufe(st),k=[...t].join();
+  if(sofort||k!==hausK){hausK=k;einbau.setze(t,n,sofort);anbau.setze(t,n,sofort);hut.walls.length=0;hut.walls.push(...wandBasis,...einbau.walls());anbauK=anbau.colliders.filter(c=>!c.teil||t.has(c.teil));shadowLater=1.2}
+  einbau.trophaeen(Array.from({length:7},(_,i)=>st.huette.wand[i]||null));
+}
+let sprungT=14,sprungF=null,gutNeu=false;
+function tal(dt,ruht){
+  const n=istGast?0:AUSBAU.zeit(st,dt);if(n){speichern();menu.neuZeichnen();allen(n>1?`${n} Fische sind fertig geräuchert.`:'Ein Fisch ist fertig geräuchert.','fertig')}
+  anbau.rauch(AUSBAU.raucht(st)?1:0);if(ruht)return;
+  if(!istGast&&TAL.zeit(st,dt))gutNeu=true;
+  if(gutNeu&&!an?.gut){gutNeu=false;gut.setze(st.tal.gut)}
+  if((sprungT-=dt)>0||sprung.ringe||hut.inside(pl.x,pl.z)||(an&&an.phase!=='warten'))return;
+  sprungT=4;const w=Math.min(14,AN.wurfweite(REGELN.werte(st),.85));
+  for(let i=0;i<14;i++){const a=pl.yaw+(zf()-.5)*2.2,d=5+zf()*(w-5),x=pl.x-Math.sin(a)*d,z=pl.z-Math.cos(a)*d,q=M.zone(x,z);
+    if(!q||q.depth<.6||deckAt(x,z)!==null||wasserVoraus(d,a)?.d<d-.3)continue;
+    sprungF=AN.waehle(q.id,st,zf);sprung.springe({x,y:M.level(x,z),z,art:sprungF.art,cm:sprungF.cm,richtung:zf()*6.28});ton('sprung',{x,z});sprungT=TAL.sprungPause(zf);return}
+}
+function vanSetzen(q){
+  van.x=q.x;van.z=q.z;van.rot=q.rot;const s=Math.sin(q.rot)*1.5,c=Math.cos(q.rot)*1.5,a=ground(q.x+s,q.z+c),b=ground(q.x-s,q.z-c),g=van.m.group;
+  g.position.set(q.x,(a+b)/2,q.z);g.rotation.set(-Math.atan2(a-b,3),q.rot,0);van.punkt=lokal(van,van.m.loadPoint);
+}
+const imWeg=p=>{const dx=p.x-van.x,dz=p.z-van.z,vor=dx*Math.sin(van.rot)+dz*Math.cos(van.rot),quer=Math.abs(dx*Math.cos(van.rot)-dz*Math.sin(van.rot));return van.d>0&&vor>0&&vor<6.5&&quer<1.7};
+function lieferwagen(dt,ruht){
+  if(!van)return;const b=st.bestellung,W=M.road;let lenk=0;
+  if(istGast){ // der Gastgeber fährt, hier wird nur gezeigt
+    van.m.group.visible=!!van.phase;van.v+=(van.zv-van.v)*Math.min(1,dt*6);
+    if(van.phase==='her'||van.phase==='weg'){
+      const her=van.phase==='her',lang=her?W.length:W.exitLength,bahn=d=>her?W.at(d):W.exit(d);
+      van.zd=Math.min(lang,van.zd+van.zv*dt);van.d+=(van.zd-van.d)*Math.min(1,Math.abs(van.zd-van.d)>6?1:dt*5);const q=bahn(van.d),n=bahn(Math.min(lang,van.d+2.5));vanSetzen(q);
+      lenk=Math.max(-1,Math.min(1,Math.atan2(Math.sin(n.rot-q.rot),Math.cos(n.rot-q.rot))*1.6));
+    }else if(van.phase==='da')vanSetzen(W.at(W.length));
+  }
+  if(!istGast&&!van.phase&&b){
+    if(b.da){van.phase='da';van.d=W.length;van.v=0;vanSetzen(W.at(W.length))}
+    else if(b.rest<=0){van.phase='her';van.d=0;van.v=5}
+    van.m.group.visible=!!van.phase;van.m.setLoad(1);
+  }
+  if(istGast);else if((van.phase==='her'||van.phase==='weg')&&!ruht){
+    const her=van.phase==='her',lang=her?W.length:W.exitLength,bahn=d=>her?W.at(d):W.exit(d);
+    // hält an, wenn jemand im Weg steht
+    const stopp=imWeg(pl)||!!andere&&[...andere.alle.values()].some(p=>!p.stumm&&imWeg(p));
+    const ziel=stopp?0:her?Math.min(7,.5+(lang-van.d)*.8):Math.min(7,1+van.d*.8);
+    van.v+=(ziel-van.v)*Math.min(1,dt*(stopp?7:2));van.hupe-=dt;if(stopp&&van.hupe<=0){van.hupe=2.5;van.m.honk();ton('hupe',van)}
+    van.d=Math.min(lang,van.d+van.v*dt);const q=bahn(van.d),n=bahn(Math.min(lang,van.d+2.5));vanSetzen(q);
+    lenk=Math.max(-1,Math.min(1,Math.atan2(Math.sin(n.rot-q.rot),Math.cos(n.rot-q.rot))*1.6));
+    if(van.d>=lang-.03){van.v=0;
+      if(her){van.phase='da';REGELN.ankunft(st);speichern();van.m.honk();allen('Der Lieferwagen ist da. Lade ihn hinten aus.','hupe',van)}
+      else{van.phase=null;van.m.group.visible=false;van.punkt={x:1e6,z:0}}}
+  }else van.v=0;
+  if(van.phase==='da'){van.m.setLoad(st.wagen.filter(Boolean).length/Math.max(1,Object.keys(st.bestellung?.waren||{}).length));
+    if(!ruht&&!istGast&&REGELN.abfahrt(st)){van.phase='weg';van.d=0;van.m.doors(false);speichern();allen('Der Lieferwagen fährt wieder los.','wagentuer',van)}}
+  if(van.phase)van.m.update(dt,van.v,lenk);
+  stand.m.setFish(Math.min(6,st.stand.filter(Boolean).length));stand.m.update(dt);
+}
+function step(dx,dz){for(const [a,b] of [[dx,dz],[dx,0],[0,dz]])if((a||b)&&!blocked(pl.x+a,pl.z+b,ground(pl.x,pl.z))){pl.x+=a;pl.z+=b;return true}return false}
+
+/* ---------- Ton ---------- */
+const klang=makeKlang(),laut={gesamt:.8,umgebung:.8,effekte:.9,musik:.4};
+try{Object.assign(laut,JSON.parse(localStorage.getItem('ton')||'{}'))}catch(e){}
+const SCHLEIFEN=['rolle','spannung','drehen','brutzeln'];
+// Klang an einem Ort {x,z}, ohne Ort beim Spieler. Dauerklänge: ton(name,true|false,werte)
+function ton(n,p,o){if(SCHLEIFEN.includes(n))klang.schleife(n,!!p,o||{});else klang.spiele(n,{...(p&&p.x!==undefined?{x:p.x,y:p.y??M.height(p.x,p.z)+1,z:p.z}:p&&!p.m?p:{}),...(o||{})})}
+for(const k in laut){const e=$('t'+k);e.value=Math.round(laut[k]*100);klang.setLaut(k,laut[k]);e.oninput=()=>{laut[k]=e.value/100;klang.setLaut(k,laut[k]);try{localStorage.setItem('ton',JSON.stringify(laut))}catch(x){}}}
+for(const t of ['pointerdown','keydown'])addEventListener(t,()=>klang.start(),true);
+document.addEventListener('visibilitychange',()=>klang.stumm(document.hidden));
+let ufer=[],uferT=0;const fuss={R:true,L:true};
+function hoeren(dt,ruht){
+  if((uferT-=dt)<=0){ // nächstes Wasser suchen: fließend oder still
+    uferT=.6;const b={};
+    if(mode==='walk')for(const r of [1.5,4,8,13])for(let a=0;a<12;a++){const x=pl.x+Math.sin(a*.5236)*r,z=pl.z+Math.cos(a*.5236)*r;if(M.water(x,z)>0)continue;const q=M.zone(x,z);if(!q||q.depth<.1)continue;const id=q.flow>.28?'fluss':'see';b[id]??={id,x,y:M.level(x,z),z,staerke:Math.min(1,.35+q.flow*.5)}}
+    ufer=Object.values(b);
+  }
+  const w=st.welt.ist,innen=mode==='walk'&&hut.inside(pl.x,pl.z),p=mode==='walk'?{x:pl.x,y:pl.y+1.6,z:pl.z,yaw:pl.yaw}:{x:camera.position.x,y:camera.position.y,z:camera.position.z,yaw:camera.rotation.y};
+  const q=[...M.falls.map(f=>({id:'wasserfall',x:f.x,y:f.bottom+3,z:f.z,staerke:1})),...ufer,{id:'feuer',x:camp.pos.x,y:camp.pos.y+.4,z:camp.pos.z,staerke:1},...hut.fireSpots.map(f=>({id:'herd',x:f.x,y:f.y,z:f.z,staerke:.5}))];
+  if(van?.phase&&van.phase!=='da')q.push({id:'motor',x:van.x,y:M.height(van.x,van.z)+.8,z:van.z,staerke:Math.min(1,.15+van.v/7)});
+  klang.update(dt,{stunde:st.welt.uhr,licht:himmel.licht,...w,innen,tuer:hut.door.open,hoerer:p,quellen:q,pause:ruht});
+  // Schritte genau dann, wenn ein Fuß aufsetzt
+  for(const k in fuss){const d=char.feet[k].down;if(d&&!fuss[k]&&moved>.5&&mode==='walk'&&!sit){const deck=deckAt(pl.x,pl.z)!==null,weg=M.pathDist(pl.x,pl.z)<1.1||(M.road&&M.road.dist(pl.x,pl.z)<.2);ton('schritt',null,{boden:innen||deck?'holz':M.level(pl.x,pl.z)-M.height(pl.x,pl.z)>.04?'wasser':weg?'weg':'gras',rennen:moved>4.2,kraft:Math.min(1,.45+moved*.09)})}fuss[k]=d}
+  if(andere)for(const p of andere.alle.values()){const f=p.feet,m=(schritte.get(p.id)||schritte.set(p.id,{R:true,L:true}).get(p.id));if(f)for(const k in m){const d=f[k]?.down;if(d&&!m[k]&&p.v>.5&&!p.sit&&Math.hypot(p.x-pl.x,p.z-pl.z)<18)ton('schritt',{x:p.x,z:p.z},{boden:p.innen||deckAt(p.x,p.z)!==null?'holz':'gras',rennen:p.v>4.2,kraft:.4});m[k]=d}}
+}
+const schritte=new Map();
+/* ---------- Wetter ---------- */
+// Nachts ein schwacher warmer Schein bei der Figur, damit Gesicht und Fang erkennbar bleiben
+const schein=new THREE.PointLight('#ffd9a0',0,6.5,1.2);scene.add(schein);
+const blitz=(k,entfernung)=>{himmel.blitz(k);ton('donner',null,{entfernung,kraft:k})};
+function wetter(dt,ruht){
+  const e=istGast?{}:WETTER.zeit(st,ruht?0:dt,Math.random);
+  if(e.wechsel==='gewitter')allen('Ein Gewitter zieht auf. Jetzt schimmert es im Wasser öfter.');
+  const treibgut=e.wechsel?TAL.strandgut(st,e.vorher,e.wechsel,Math.random):[];
+  if(treibgut.length){TAL.anschwemmen(st,treibgut,gut.suchePlaetze(treibgut.length,Math.random,{x:pl.x,z:pl.z}));gutNeu=true;allen('Das Unwetter hat etwas angespült. Wirf die Angel nach den treibenden Sachen.')}
+  if(e.blitz){blitz(e.blitz,e.entfernung);v?.sende({t:'ereignis',was:'blitz',kraft:e.blitz,entfernung:e.entfernung})}
+  himmel.update(dt,camera,{stunde:st.welt.uhr,...st.welt.ist,innen:mode==='walk'&&hut.inside(pl.x,pl.z)});
+  if(automat)automat.m.licht(1-himmel.licht);anbau.licht(1-himmel.licht);
+  const nah=mode==='walk'&&!hut.inside(pl.x,pl.z);schein.intensity=nah?(1-himmel.licht)*(an?.phase==='fang'?5:2.2):0;
+  if(nah){const dx=camera.position.x-pl.x,dz=camera.position.z-pl.z,l=Math.hypot(dx,dz)||1;schein.position.set(pl.x+dx/l*1.3,pl.y+2,pl.z+dz/l*1.3)}
+}
+
+/* ---------- Ansichten ---------- */
+let mode='walk',keys={},labelsOn=false,flyT=0,flyLog=[];
+const cy=(x,z,u)=>Math.max(M.height(x,z),M.level(x,z))+u;
+const views={all:{pos:[62,74,138],target:[0,4,-6]},hut:M.views.hut,fall:M.views.fall,arms:{pos:[26,40,104],target:[-3,0,58]}};
+const flyP=new THREE.CatmullRomCurve3([[70,60,120],[20,28,104],[-28,16,82],[-14,9,56],[6,9,34],[30,8,8],[16,7,-24],[-6,14,-24],[-34,16,-8],[-40,30,34],[0,46,92],[70,60,120]].map(p=>V(p[0],Math.max(p[1],cy(Math.max(-109,Math.min(109,p[0])),Math.max(-109,Math.min(109,p[2])),5)),p[2])),false,'centripetal');
+const flyL=new THREE.CatmullRomCurve3([[0,4,40],[-4,0,70],[0,0,60],[4,2,30],[0,4,0],[0,6,-30],[0,12,-50],[8,6,-30],[14,3,10],[14,3,30],[0,2,50],[0,4,20]].map(p=>V(...p)),false,'centripetal');
+function cam(m){
+  mode=m;orbit.enabled=!['walk','fly'].includes(m);orbit.maxPolarAngle=m==='all'||m==='arms'?1.3:1.5;
+  document.querySelectorAll('[data-cam]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cam===m));
+  if(m==='walk')shadow(pl.x,pl.z,40);else if(m==='fly'){flyT=0;flyLog=[];shadow(0,-5,150)}
+  else{const v=views[m];camera.position.set(...v.pos);orbit.target.set(...v.target);orbit.update();shadow(0,-5,150)}
+  if(m!=='walk'){menu.schliesse();angelEnde()}menu.sichtbar(m==='walk');
+  hud(m==='walk'?null:m==='fly'?'Rundflug durchs Tal, dabei wird die Bildrate gemessen.':'Drehen: Maus ziehen. Zoom: Mausrad. Verschieben: rechte Maustaste.');
+}
+const hud=t=>{if(t!==null&&$('hud').textContent!==t)$('hud').textContent=t};
+{const s=Math.sin(cab.rot),c=Math.cos(cab.rot);pl.x=cab.x+s*8.3;pl.z=cab.z+c*8.3;pl.y=ground(pl.x,pl.z);pl.yaw=cab.rot+Math.PI}
+
+/* ---------- Eingabe ---------- */
+const cv=renderer.domElement;let drag=null;
+cv.addEventListener('pointerdown',e=>{if(mode==='walk'){drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)}});
+cv.addEventListener('pointermove',e=>{if(drag&&mode==='walk'){pl.yaw-=(e.clientX-drag[0])*.004;pl.pitch=Math.max(-1.3,Math.min(1.3,pl.pitch-(e.clientY-drag[1])*.004));drag=[e.clientX,e.clientY]}});
+addEventListener('pointerup',()=>drag=null);addEventListener('blur',()=>{keys={};if(an&&an.phase==='ausholen')angelEnde()});
+addEventListener('keydown',e=>{if(e.target.tagName==='SELECT'||spielTaste(e))return;keys[e.code]=1;if(mode==='walk'&&e.code.startsWith('Arrow'))e.preventDefault()});
+addEventListener('keyup',e=>{delete keys[e.code];if(e.code==='Space'&&an&&an.phase==='ausholen')werfen()});
+document.querySelectorAll('[data-cam]').forEach(b=>b.onclick=()=>{cam(b.dataset.cam);b.blur()});
+$('lab').onclick=()=>{labelsOn=!labelsOn;$('lab').setAttribute('aria-pressed',labelsOn);$('lab').blur()};
+$('optb').onclick=()=>{const o=$('opts');o.hidden=!o.hidden;$('optb').setAttribute('aria-expanded',!o.hidden)};
+function resize(){renderer.setPixelRatio(Math.min(devicePixelRatio,1.25)*opt.A);renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
+addEventListener('resize',resize);
+function apply(k){
+  if(!k||k==='A')resize();
+  if(!k||k==='R')water.setReflection(opt.R);
+  if(!k||k==='V'){plants.setDensity(opt.V);himmel.setQualitaet(opt.V)}
+  if(!k||k==='S'){sun.castShadow=!!opt.S;sun.shadow.mapSize.setScalar(opt.S===2?4096:2048);sun.shadow.map?.dispose();sun.shadow.map=null;if(shH)shadow(shC.x,shC.z,shH,true);charShadow()}
+}
+for(const k of 'RSVA'){const e=$('o'+k);e.value=String(opt[k]);e.onchange=()=>{opt[k]=+e.value;try{localStorage.setItem('grafik',JSON.stringify(opt))}catch(x){}apply(k);e.blur()}}
+
+/* ---------- Spieler, Spielstand und Menüs ---------- */
+let alt=null;try{alt=JSON.parse(localStorage.getItem('spielstand'))}catch(e){}
+// Koop (KOOP.md): Der Gastgeber spielt in seiner eigenen Welt weiter, ein Gast bekommt sie geschickt und hat dort einen eigenen Rucksack
+const wahl=window.KOOP?KOOP.wahl():null,istGast=wahl?.rolle==='gast',heim=text=>{try{if(text)sessionStorage.setItem('koopfehler',text)}catch(e){}location.href='start.html'};
+const st=REGELN.laden(istGast?null:alt,Math.random);let v=null,gast=null,gastgeber=null,koop=null,weltId='';
+if(istGast&&alt?.aussehen){Object.assign(st.aussehen,REGELN.laden(alt).aussehen);for(const k in REGELN.KLEIDER){const id=k+':'+st.aussehen[k];if(!st.besitz.includes(id))st.besitz.push(id)}}
+if(istGast&&!alt){const wuerfle=l=>Math.floor(Math.random()*l.length);Object.assign(st.aussehen,{skin:wuerfle(BODIES.skin),hair:BODIES.hair[wuerfle(BODIES.hair)].id,hairColor:wuerfle(BODIES.hairColor)})} // damit Freunde nicht alle gleich aussehen
+if(!istGast)st.weltId=typeof alt?.weltId==='string'?alt.weltId.slice(0,40):Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>(b%36).toString(36)).join('');
+const speichern=()=>{try{if(istGast){if(gast?.bereit)localStorage.setItem('koop_'+weltId,JSON.stringify(gast.sichern()))}else{if(gastgeber)st.koopLetzte=gastgeber.letzte;else if(alt?.koopLetzte)st.koopLetzte=alt.koopLetzte;localStorage.setItem('spielstand',JSON.stringify(st))}}catch(e){}};
+// Meldung über die gemeinsame Welt: beim Gastgeber und bei allen Gästen, mit Klang
+const allen=(text,klangname,ort)=>{menu.meldung(text);if(klangname)ton(klangname,ort);v?.sende({t:'ereignis',was:'meldung',text,ton:klangname})};
+if(wahl){
+  $('load').textContent=istGast?'Verbinde mit deinen Freunden …':'Das Spiel wird eröffnet …';
+  try{v=await KOOP.verbinde(wahl,{look:{...st.aussehen}})}catch(e){heim(e.message);await new Promise(()=>{})}
+}
+if(istGast){
+  // Erst fragen, welche Welt es ist, denn dazu gehört der eigene Rucksack. Danach holt sich der Abgleich ihren Stand selbst
+  let fertig=null,ende=null;const da=new Promise((ok,no)=>{fertig=ok;ende=no}),ab=[v.auf('welt',m=>{if(typeof m.weltId==='string'&&/^[a-z0-9]{6,40}$/.test(m.weltId))fertig(m.weltId)}),v.auf('getrennt',m=>{if(m.endgueltig)ende(new Error(m.grund))})];
+  const frage=setInterval(()=>v.sende({t:'welt?'}),1500);v.sende({t:'welt?'});
+  try{weltId=await da}catch(e){heim(e.message);await new Promise(()=>{})}
+  clearInterval(frage);let gesichert;try{gesichert=JSON.parse(localStorage.getItem('koop_'+weltId))||undefined}catch(e){}
+  gast=ABGLEICH.makeGast({s:st,sende:m=>v.sende(m),ich:()=>v.ich,gesichert,speichere:()=>speichern(),geaendert:n=>gastNeu(n),abgelehnt:g=>gastNein(g)});
+  for(const t of ['stand','uhren','welt'])v.auf(t,m=>gast.empfange(m));
+  try{await new Promise((ok,no)=>{ende=no;const i=setInterval(()=>{gast.takt(.05,false);if(gast.bereit){clearInterval(i);ok()}},50)})}catch(e){heim(e.message);await new Promise(()=>{})}
+  ab.forEach(f=>f());
+}
+addEventListener('pagehide',()=>{menu.ablegen();speichern();if(istGast)v?.trenne()});setInterval(()=>{if(!menu.haelt)speichern()},5000);
+if(!BODIES.skin[st.aussehen.skin])st.aussehen.skin=2;
+if(!BODIES.hair.some(x=>x.id===st.aussehen.hair))st.aussehen.hair=BODIES.hair[0].id;
+if(!BODIES.hairColor[st.aussehen.hairColor])st.aussehen.hairColor=1;
+if(!RODS.some(x=>x.id===st.ausruestung.skin))st.ausruestung.skin=RODS[0].id;
+const char=makeCharacter({THREE,C,look:{...st.aussehen}});scene.add(char.group);
+const blob=new THREE.Mesh(new THREE.CircleGeometry(.42,20).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:col.ink,transparent:true,opacity:.28,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}));scene.add(blob);
+let sit=null,pose=null,poseT=0,rodOn=null,third=true,charYaw=0,moved=0;
+// Bewegte Schatten der Figur nur auf Stufe "Hoch", sonst reicht der weiche Fleck am Boden
+const charShadow=()=>char.group.traverse(m=>{if(m.isMesh&&m.material.side!==THREE.BackSide)m.castShadow=opt.S===2});
+const umziehen=()=>{char.setLook({...st.aussehen});rodOn=null;charShadow()};
+const menu=makeMenus({s:st,geaendert(){speichern();haus()},klang:(n,p)=>ton(n,p),
+  automat(was,x){const a=automat?.m;if(!a)return;if(was==='drehe'){a.hebel();a.drehe(x)}else a[was](x)},
+  aussehen(){umziehen();v?.sende({t:'look',look:{...st.aussehen}})},
+  kochpose(an){pose=an?'cook':null;poseT=1e9},gegessen(){pose='eat';poseT=2.6},
+  zu(){}});
+function sitzen(){let b=null,bd=1e9;for(const s of camp.seats){if(andere&&[...andere.alle.values()].some(p=>p.sit&&Math.hypot(p.sit.x-s.x,p.sit.z-s.z)<.5))continue;const d=Math.hypot(s.x-pl.x,s.z-pl.z);if(d<bd){bd=d;b=s}}if(!b){menu.meldung('Alle Plätze sind besetzt.');return}sit={...b,vx:pl.x,vz:pl.z};pl.yaw=b.rot+Math.PI}
+const SEITE={ausruestung:['ausruestung','Ausrüstung tauschen'],kleider:['kleider','Umziehen'],herd:['kochen','Kochen'],kuehlbox:['kuehlbox','Kühlbox öffnen'],tisch:['tisch','Am Tisch essen'],bauplan:['bauplan','Hütte ausbauen'],trophaeen:['trophaeen','Trophäen aufhängen']};
+const gebaut=s=>!s.teil||AUSBAU.hat(st,s.teil);
+function naechstes(){
+  if(sit)return{text:'E: Aufstehen',tu(){aufstehen()}};
+  const d=(p,r)=>Math.hypot(p.x-pl.x,p.z-pl.z)-r;let best=null,b=0;
+  if(hut.inside(pl.x,pl.z))for(const s of [...hut.stations,...einbau.stationen.filter(gebaut)]){const q=d(s,s.radius);if(SEITE[s.id]&&q<b){b=q;best={text:'E: '+SEITE[s.id][1],tu(){blick(s);if(s.id==='kleider')charYaw+=Math.PI;menu.oeffne(SEITE[s.id][0],'herd')}}}}
+  if(best)return best;
+  if(d(hut.door,1.9)<0)return{text:hut.door.open?'E: Tür schließen':'E: Tür öffnen',tu(){if(hut.door.open){const [lx,lz]=toCab(pl.x,pl.z),w=hut.doorWall;if(Math.abs(lx-w.x)<w.hx+R&&Math.abs(lz-w.z)<w.hz+R){menu.meldung('Du stehst in der Tür.');return}}tuer(!hut.door.open);tuerT=1.5;v?.sende({t:'ereignis',was:'tuer',offen:hut.door.open})}};
+  for(const [id,k] of kundschaft)if(d(k,1.5)<b&&st.auftraege.some(a=>a.kunde===id)){b=d(k,1.5);best={text:'E: Mit '+AUFTRAEGE.kunde(id).name+' sprechen',tu(){menu.oeffne('verkauf','auftrag')}}}
+  if(best)return best;
+  if(stand&&d(stand.punkt,1.5)<0)return{text:'E: Fische verkaufen',tu(){menu.oeffne('verkauf','laden')}};
+  for(const s of anbau.stationen)if(gebaut(s)&&d(s,s.radius)<0)return{text:'E: Räuchern',tu(){blick(s);menu.oeffne(s.id)}};
+  if(automat&&d(automat.punkt,1.2)<0)return{text:'E: Anglerglück spielen',tu(){pl.yaw=Math.atan2(pl.x-automat.x,pl.z-automat.z);pl.pitch=0;charYaw=pl.yaw;menu.oeffne('automat')}};
+  if(van&&st.bestellung?.da&&d(van.punkt,1.8)<0)return{text:'E: Lieferwagen ausladen',tu(){van.m.doors(true);ton('wagentuer',van);menu.oeffne('wagen')}};
+  if(d(camp.pos,3.3)<0)return{text:'E: Kochen, F: Hinsetzen',tu(){menu.oeffne('kochen','feuer')},f:sitzen};
+  return null;
+}
+let shadowLater=0;
+const blick=s=>{const dx=s.lookX-pl.x,dz=s.lookZ-pl.z;pl.yaw=Math.atan2(-dx,-dz);pl.pitch=0;charYaw=pl.yaw};
+let tuerT=0;const tuer=offen=>{if(offen===hut.door.open)return;ton(hut.door.toggle()?'tuerauf':'tuerzu',hut.door);shadowLater=1};
+function aufstehen(){if(!sit)return;pl.x=sit.vx;pl.z=sit.vz;sit=null}
+function spielTaste(e){
+  if(koop&&koop.taste(e))return true;
+  if(an&&mode==='walk')return angelTaste(e);
+  if(menu.taste(e.code)){e.preventDefault();return true}
+  if(menu.offen)return true;
+  if(mode!=='walk'||e.repeat)return false;
+  if(e.code==='KeyE')naechstes()?.tu();else if(e.code==='KeyF'&&naechstes()?.f)naechstes().f();else if(e.code==='KeyQ')menu.oeffne('rucksack');else if(e.code==='KeyT'&&van)menu.oeffne('telefon');else if(e.code==='Space')ausholen();else if(e.code==='KeyV')third=!third;else return false;
+  e.preventDefault();return true;
+}
+// Verfolgerkamera: rückt näher, wenn Wand, Dach oder Boden im Weg sind
+const eye=V(0,0,0),dir=V(0,0,0),hutY=M.height(cab.x,cab.z);
+const moebel=(x,z,h)=>{const [lx,lz]=toCab(x,z);return hut.walls.some(w=>(w.h===undefined||h-hutY<w.h+.15)&&Math.abs(lx-w.x)<w.hx+.22&&Math.abs(lz-w.z)<w.hz+.22)};
+let anSicht=0,seite=1; // beim Angeln rückt die Kamera zur Seite, damit der Schwimmer frei zu sehen ist
+const stamm=(x,z)=>{for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(const c of grid.get(gk(x+i*6,z+j*6))||[])if(c.r>.2&&(c.x-x)**2+(c.z-z)**2<(c.r+.35)**2)return true;return false};
+function kamera(){
+  anSicht+=((an?1:0)-anSicht)*.08;
+  const front=menu.offen==='kleider'||an?.phase==='fang';
+  eye.set(pl.x,char.group.position.y+(sit?1:1.62),pl.z);
+  if(!third&&!front&&!an){camera.position.copy(eye);camera.position.y+=.06+Math.sin(pl.bob)*.035;camera.rotation.set(pl.pitch,pl.yaw,0,'YXZ');return}
+  const y=front?charYaw+Math.PI:pl.yaw,p=front?0:pl.pitch,innen=hut.inside(pl.x,pl.z),max=front?2.7:innen?2.4:4.9;
+  dir.set(Math.sin(y)*Math.cos(p),-Math.sin(p),Math.cos(y)*Math.cos(p));let d=.3;
+  for(;d<max;d+=.1){const x=eye.x+dir.x*d,z=eye.z+dir.z*d,h=eye.y+dir.y*d+.12;
+    if(h<Math.max(ground(x,z),M.level(x,z))+.2||(innen?!hut.inside(x,z)||moebel(x,z,h):(Math.abs(toCab(x,z)[0])<5.4&&Math.abs(toCab(x,z)[1])<4.1)||(d>.8&&stamm(x,z))))break}
+  camera.position.copy(eye).addScaledVector(dir,d-.1);camera.position.y+=.12;
+  camera.rotation.set(p*.92,y,0,'YXZ');
+  if(front){camera.position.y-=.62;camera.translateX(menuBreite())}else if(!sit&&!innen){
+    // steht dort ein Stamm im Blick, rückt die Kamera auf die andere Seite
+    const px=camera.position.x,pz=camera.position.z,rx=Math.cos(y),rz=-Math.sin(y),frei=q=>{const a=px+rx*q*1.2,b=pz+rz*q*1.2;for(let i=0;i<6;i+=.3)if(stamm(a-Math.sin(y)*i,b-Math.cos(y)*i))return false;return true};
+    const wahl=an?[1,-1,0].find(frei)??1:1;seite+=(wahl-seite)*.08;
+    camera.translateX((.45+.75*anSicht)*seite);camera.position.y+=.3*anSicht}
+}
+// Laub in der Blicklinie zieht sich zusammen (siehe foliage.js)
+function freieSicht(){
+  const q=plants.sicht;q.uK.value.copy(camera.position);q.uS.value.set(eye.x,eye.y-.5,eye.z,mode==='walk'&&(third||an)?1:0);
+  const b=an?.bob;if(b)q.uZ.value.set(b.x,b.y+.15,b.z,0);else if(an)q.uZ.value.set(pl.x-Math.sin(pl.yaw)*8,pl.y,pl.z-Math.cos(pl.yaw)*8,0);
+  q.uZ.value.w=mode==='walk'?anSicht:0;
+}
+const menuBreite=()=>innerWidth>800?.55:0;
+let yawAlt=0,yAlt=0;
+function figur(dt,v){
+  const sichtbar=mode==='walk'&&(third||an||menu.offen==='kleider')&&camera.position.distanceTo(eye)>.55;
+  char.group.visible=mode!=='walk'||sichtbar;blob.visible=char.group.visible&&!sit&&opt.S!==2;
+  if(sit){char.group.position.set(sit.x,sit.y-.1,sit.z);charYaw=sit.rot+Math.PI}else char.group.position.set(pl.x,pl.y,pl.z);
+  char.group.rotation.y=charYaw;blob.position.set(pl.x,pl.y+.03,pl.z);
+  if(poseT<=0)pose=null;poseT-=dt;
+  const rod=pose||sit||an?.phase==='fang'||menu.offen==='kleider'||hut.inside(pl.x,pl.z)?null:st.ausruestung.skin;if(rod!==rodOn){rodOn=rod;char.setRod(rod);charShadow()}
+  const turn=Math.atan2(Math.sin(charYaw-yawAlt),Math.cos(charYaw-yawAlt))/Math.max(dt,.001),steig=v>.3?(pl.y-yAlt)/Math.max(dt,.001)/v:0;yawAlt=charYaw;yAlt=pl.y;
+  if(an)angelPose();else char.play(pose||(sit?'sit':v>4.2?'run':v>.3?'walk':'idle'),sit?{sit:true,seat:sit.y-.1-M.height(sit.x,sit.z)}:undefined);
+  char.update(dt,v,{turn,slope:Math.max(-1,Math.min(1,steig)),indoor:hut.inside(pl.x,pl.z),ground});
+}
+
+/* ---------- Kundschaft: wer einen Auftrag hat, wartet am Fischstand ---------- */
+const WARTEN=[{x:-2.1,z:1.9},{x:2.2,z:2.1},{x:3.7,z:2.4}];let kErst=true;
+function kunden(dt,ruht){
+  if(!stand)return;
+  const neu=istGast?null:AUFTRAEGE.zeit(st,ruht?0:dt,Math.random);if(neu){speichern();if(!kErst)allen(`${AUFTRAEGE.kunde(neu.kunde).name} hat einen Auftrag für ${v?'euch':'dich'}. ${v?'Kommt':'Komm'} zum Fischstand.`,'auftrag')}
+  const s=M.road.stand,fern=Math.hypot(s.x-pl.x,s.z-pl.z);
+  // Kommen und Gehen fällt nur auf, wenn jemand in der Nähe ist
+  if(kErst||fern>16){
+    for(const [id,k] of kundschaft)if(!st.auftraege.some(a=>a.kunde===id)){k.c.dispose();k.b.removeFromParent();kundschaft.delete(id)}
+    for(const a of st.auftraege)if(!kundschaft.has(a.kunde)){
+      const n=WARTEN.findIndex((_,i)=>![...kundschaft.values()].some(k=>k.n===i));if(n<0)break;
+      const p=lokal(s,WARTEN[n]),y=ground(p.x,p.z),c=makeCharacter({THREE,C,look:AUFTRAEGE.kunde(a.kunde).look}),b=blob.clone(),yaw=Math.atan2(p.x-pl.x,p.z-pl.z);
+      c.group.position.set(p.x,y,p.z);c.group.rotation.y=yaw;b.position.set(p.x,y+.03,p.z);scene.add(c.group,b);kundschaft.set(a.kunde,{c,b,n,x:p.x,z:p.z,yaw});
+    }
+    if(st.auftraege.length)kErst=false;
+  }
+  if(fern<45)for(const k of kundschaft.values()){
+    const nah=Math.hypot(k.x-pl.x,k.z-pl.z)<6,ziel=nah?Math.atan2(k.x-pl.x,k.z-pl.z):Math.atan2(k.x-s.x,k.z-s.z),alt=k.yaw;
+    k.yaw+=Math.atan2(Math.sin(ziel-k.yaw),Math.cos(ziel-k.yaw))*Math.min(1,dt*3);k.c.group.rotation.y=k.yaw;k.c.play('idle');k.c.update(dt,0,{turn:(k.yaw-alt)/Math.max(dt,.001),slope:0,ground});
+  }
+}
+
+/* ---------- Angelplätze ---------- */
+$('labels').replaceChildren(...M.spots.map(s=>{const d=document.createElement('div');d.textContent=s.name;return d}));
+const labels=M.spots.map((s,i)=>({el:$('labels').children[i],p:V(s.x,cy(s.x,s.z,i?3:9),s.z)})),tmp=V(0,0,0);
+const speed=f=>f<.15?'stilles Wasser':f<.5?'leichte Strömung':'starke Strömung';
+function zoneInfo(){
+  for(let d=2;d<=12;d+=1){const x=pl.x-Math.sin(pl.yaw)*d,z=pl.z-Math.cos(pl.yaw)*d,q=M.zone?.(x,z);
+    if(q&&q.depth>.4)return `Angelplatz voraus: ${q.name}, ${q.depth.toFixed(1).replace('.',',')} m tief, ${speed(q.flow)}`}
+  return 'Laufen: W A S D, schneller mit Umschalt. Umsehen: Maus ziehen. Ansicht: V. Rucksack: Q'+(van?'. Telefon: T':'');
+}
+
+/* ---------- Angeln: ausholen -> flug -> warten -> drill -> fang ---------- */
+const AN=ANGELN,zf=Math.random,tackle=makeTackle({THREE,C}),fischSchatten=makeFishShadow({THREE,C});
+scene.add(tackle.group,fischSchatten.group);tackle.show(false);fischSchatten.group.visible=false;
+let an=null,kannT=0,kann=false;const spitze=V(0,0,0),pose3=V(0,0,0);
+// Wasserstelle in Blickrichtung, höchstens so weit wie der Wurf
+function wasserVoraus(weite,yaw){for(let d=weite;d>=2;d-=.5){const x=pl.x-Math.sin(yaw)*d,z=pl.z-Math.cos(yaw)*d,q=M.zone(x,z);if(q&&q.depth>.35&&deckAt(x,z)===null)return{x,z,y:M.level(x,z),d,q}}return null}
+const darfAngeln=()=>!sit&&!pose&&!menu.offen&&!hut.inside(pl.x,pl.z);
+function ausholen(){
+  if(!darfAngeln())return;
+  if(!wasserVoraus(AN.wurfweite(REGELN.werte(st),1),pl.yaw)){menu.meldung('Hier ist kein Wasser in Reichweite. Dreh dich zum Ufer.');return}
+  ton('ausholen');an={phase:'ausholen',t:0,kraft:0,yaw:pl.yaw};
+}
+function werfen(){
+  const w=REGELN.werte(st),yaw=pl.yaw,ziel=wasserVoraus(AN.wurfweite(w,an.kraft),yaw)||wasserVoraus(AN.wurfweite(w,1),yaw);
+  if(!ziel){angelEnde();menu.meldung('Dort ist kein Wasser.');return}
+  ton('wurf',null,{kraft:an.kraft});an={phase:'flug',t:0,yaw,ziel,dauer:.65+ziel.d*.022,bob:V(ziel.x,ziel.y,ziel.z)};
+}
+function warte(faktor=1){const w=REGELN.werte(st);Object.assign(an,{phase:'warten',t:0,f:TAL.beisst(st,an.ziel.q.id,zf)||AN.waehle(an.ziel.q.id,st,zf),vorbote:false,biss:Math.max(3.6,AN.wartezeit(w,zf)*faktor),winkel:zf()*6.28,text:'Warte auf einen Biss. Leertaste: einholen'});
+  if(an.f.promi)makeFish({THREE,C,art:an.f.art,cm:an.f.cm,shiny:false,promi:an.f.promi}).dispose(); // malt den Fisch vor, damit der Fang nicht ruckelt
+  fischSchatten.setPromi(!!an.f.promi);const n=1+Math.floor(zf()*3);an.zupf=[.8,1.8,2.7].slice(0,n).map(x=>an.biss-x-zf()*.3)}
+function angelEnde(){
+  if(!an)return;if(an.modell){an.modell.group.removeFromParent();an.modell.dispose()}
+  ton('rolle',false);ton('spannung',false);if(an.gut)gut.setze(st.tal.gut);an=null;tackle.show(false);fischSchatten.group.visible=false;menu.angelAnzeige(null);menu.zeigeFang(null);
+}
+function angelTaste(e){
+  const c=e.code,p=an.phase;if(c==='Space'||c==='KeyE'||c==='KeyF'||c==='Escape')e.preventDefault();
+  if(e.repeat)return c==='Space';
+  if(p==='fang'){if(c==='KeyE')behalten(true);else if(c==='KeyF')behalten(false);return true}
+  if(p==='warten'&&c==='Space'){
+    if(an.t>=an.biss){an.phase='drill';an.t=0;ton('anhieb');an.d=AN.drill(an.f,st,zf);if(REGELN.koederWeg(st))menu.meldung('Das war dein letzter Köder. Ab jetzt hängt wieder ein Wurm am Haken.');an.start=an.bob.clone();water.splash(an.bob.x,an.bob.z,.9)}
+    else if(an.zupft){menu.meldung('Zu früh angeschlagen, der Fisch ist erschrocken.');warte(.7)}
+    else angelEnde();
+    return true}
+  if(c==='Escape'&&p!=='drill'){angelEnde();return true}
+  return !/^(Key[WASD]|Arrow|Shift)/.test(c);
+}
+// Strandgut hängt am Haken und ist am Ufer
+function geborgen(){
+  const e=TAL.bergen(st,an.gut.id,zf);an.gut=null;if(!e){angelEnde();return}
+  speichern();an.phase='fang';an.t=0;an.fund=e;an.f={cm:40};tackle.show(false);charYaw=an.yaw;an.modell=gut.halten(e.art);(char.catchPoint||char.group).add(an.modell.group);
+  ton('fund');if(e.hinweis)ton('hinweis');menu.zeigeFund('gut:'+e.art,e.name,e.text,'Aus dem Wasser gefischt',()=>behalten(true));
+}
+function beruehmt(f){
+  const b=TAL.gefangen(st,f);speichern();fangMelden(f);an.phase='fang';an.t=0;tackle.show(false);fischSchatten.group.visible=false;charYaw=an.yaw;
+  an.modell=makeFish({THREE,C,art:f.art,cm:f.cm,shiny:false,promi:f.promi});(char.catchPoint||char.group).add(an.modell.group);
+  ton('rolle',false);ton('spannung',false);ton('platsch',an.bob,{kraft:1});ton('promifang');water.splash(an.bob.x,an.bob.z,2);
+  menu.zeigeFund('promi:'+f.promi,b.promi.name,`${f.cm} cm, ${f.kg.toFixed(2).replace('.',',')} kg. ${b.promi.text} Nach dem Foto schwimmt ${b.promi.name.split(' ').pop()} zurück.`,b.alle?`Alle sieben gefangen! ${b.geld.toLocaleString('de-DE')} $ Prämie`:b.erst?`Talberühmtheit! ${b.geld} $ Prämie`:'Wieder erwischt',()=>behalten(true));
+}
+function gefangen(){
+  if(an.f.promi){beruehmt(an.f);return}
+  const f=an.f,b=REGELN.eintragen(st,f);speichern();if(f.shiny||f.kg>=12)fangMelden(f);
+  an.phase='fang';an.t=0;tackle.show(false);fischSchatten.group.visible=false;charYaw=an.yaw;
+  an.modell=makeFish({THREE,C,art:f.art,cm:f.cm,shiny:f.shiny});(char.catchPoint||char.group).add(an.modell.group);
+  ton('rolle',false);ton('spannung',false);ton('platsch',an.bob,{kraft:.8});ton(f.shiny?'shiny':b.rekord||b.neuArt?'fangrekord':'fang');
+  water.splash(an.bob.x,an.bob.z,1.4);if(f.shiny)menu.meldung('Unglaublich, ein Shiny!');menu.zeigeFang(f,b,behalten);
+}
+function behalten(ja){
+  if(an?.phase!=='fang')return;
+  if(an.fund||an.f.promi){ton(an.fund?'ablegen':'freilassen');speichern();menu.leiste();angelEnde();return}
+  if(ja&&!REGELN.einlagern(st.rucksack,an.f)){menu.meldung('Dein Rucksack ist voll. Lass den Fisch frei und leere ihn an der Kühlbox.');return}
+  ton(ja?'ablegen':'freilassen');if(!ja)menu.meldung('Der Fisch schwimmt davon.');
+  speichern();menu.leiste();angelEnde();
+}
+function angeln(dt){
+  if(!an){kannT-=dt;if(kannT<=0){kannT=.3;kann=darfAngeln()&&!!wasserVoraus(Math.min(9,AN.wurfweite(REGELN.werte(st),1)),pl.yaw)}return}
+  an.t+=dt;const p=an.phase;
+  if(p==='ausholen'){an.yaw=pl.yaw;const k=an.t/1.3%2;an.kraft=k<1?k:2-k}
+  if(p==='flug'&&an.t>.5+an.dauer){water.splash(an.ziel.x,an.ziel.z,.5);ton('platsch',an.bob,{kraft:.35});
+    const g=gut.bei(an.ziel.x,an.ziel.z,1.6);
+    if(g){an.phase='zug';an.t=0;an.gut=g;an.start=V(g.x,an.ziel.y,g.z);gut.nimm(g.id);ton('anhieb');ton('rolle',true,{tempo:.8})}
+    else if(sprungF&&sprung.treffer(an.ziel.x,an.ziel.z)){warte();if(!an.f.promi)an.f=sprungF;an.biss=1.6;an.zupf=[];sprungF=null;sprung.beende();ton('sprungbonus');menu.meldung('Genau in die Ringe! Gleich beißt er.')}
+    else warte()}
+  if(p==='zug'){const k=Math.min(1,an.t/1.4),e=k*k*(3-2*k)*.8;an.bob.set(an.start.x+(pl.x-an.start.x)*e,an.start.y,an.start.z+(pl.z-an.start.z)*e);an.platsch=(an.platsch||0)-dt;if(an.platsch<=0){an.platsch=.3;water.splash(an.bob.x,an.bob.z,.5)}
+    if(k>=1){ton('rolle',false);geborgen()}}
+  if(p==='warten'){
+    const rest=an.biss-an.t,beisst=rest<=0,zupf=!beisst&&an.zupf.some(z=>an.t>=z&&an.t<z+.4);if(zupf&&!an.zupft)ton('zupfen',an.bob);an.zupft=zupf;
+    if(beisst&&!an.gemeldet){an.gemeldet=true;ton('biss');water.splash(an.bob.x,an.bob.z,.8)}
+    if(an.f.promi&&rest<3.4&&!an.vorbote){an.vorbote=true;ton('promi',an.bob)}
+    an.text=beisst?'Biss! Jetzt Leertaste!':an.f.promi&&rest<3.4?'Ein riesiger Schatten! Ganz ruhig bleiben.':rest<3.4?'Da ist etwas am Haken. Warte, bis der Schwimmer untergeht.':'Warte auf einen Biss. Leertaste: einholen';
+    if(-rest>AN.BISSFENSTER){menu.meldung('Der Fisch ist wieder weg.');an.gemeldet=false;warte()}
+  }
+  if(an?.phase==='drill'&&p==='drill'){
+    const d=an.d,ein=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
+    if(an.t>.7)AN.schritt(d,dt,ein,zf); // kurzer Moment zum Umgreifen
+    const weit=an.ziel.d+(2.2-an.ziel.d)*d.fang,sei=d.x*Math.min(3.5,weit*.35),s=Math.sin(an.yaw),c=Math.cos(an.yaw),x=pl.x-s*weit+c*sei,z=pl.z-c*weit-s*sei,q=M.zone(x,z);
+    if(q&&q.depth>.15&&deckAt(x,z)===null){const k=Math.min(1,dt*4);an.bob.x+=(x-an.bob.x)*k;an.bob.z+=(z-an.bob.z)*k;an.bob.y=M.level(an.bob.x,an.bob.z)}
+    an.platsch=(an.platsch||0)-dt;if(d.ruck>0&&an.platsch<=0){an.platsch=.35;water.splash(an.bob.x,an.bob.z,.7)}
+    ton('rolle',!d.ende,{tempo:Math.max(0,1-Math.abs(d.x)/d.zone)});ton('spannung',!d.ende&&d.spannung>.08,{kraft:d.spannung});if(d.ruck>0&&!an.ruckt)ton('fischruck',an.bob);an.ruckt=d.ruck>0;
+    if(d.ende==='gefangen')gefangen();
+    else if(d.ende){angelEnde();ton('riss');menu.meldung('Die Schnur ist gerissen. Halte die Marke länger im grünen Bereich.')}
+  }
+  if(an)menu.angelAnzeige(an);
+}
+function angelPose(){
+  const p=an.phase;charYaw=an.yaw;
+  if(p==='ausholen')char.play('charge',{power:an.kraft});else if(p==='flug')char.play('cast');else if(p==='warten')char.play('fish');else if(p==='zug')char.play('fight',{side:0,strain:.35});
+  else if(p==='drill'){if(an.t<.4)char.play('hook');else char.play('fight',{side:an.d.x,strain:an.d.spannung})}else char.play('catch',{size:an.f.cm/100});
+}
+// Nach der Figur, damit die Schnur an der richtigen Stelle der Rute beginnt
+function angelBild(dt){
+  if(!an)return;const p=an.phase;if(p==='fang'){an.modell.update(dt,Math.max(.15,1-an.t*.4));return}
+  const flug=p==='flug'?(an.t-.5)/an.dauer:1;if(p==='ausholen'||flug<=0){tackle.show(false);return}
+  tackle.show(true);char.group.updateMatrixWorld(true);char.rodTip.getWorldPosition(spitze);
+  if(flug<1){pose3.lerpVectors(spitze,an.bob,flug);pose3.y+=Math.sin(flug*Math.PI)*(1+an.ziel.d*.13)}else pose3.copy(an.bob);
+  const beisst=p==='warten'&&an.t>=an.biss;
+  tackle.bobber.position.copy(pose3);tackle.setBobber(flug<1?'fly':p==='drill'||p==='zug'?'fight':beisst?'bite':an.zupft?'nibble':'float');tackle.update(dt);if(flug>=1&&tackle.top)tackle.top.getWorldPosition(pose3);
+  tackle.setLine(spitze,pose3,p==='drill'||p==='zug'?0:beisst?.1:flug<1?.35:.7);
+  const rest=p==='warten'?an.biss-an.t:0,zeig=p==='drill'||(p==='warten'&&rest<3.4),g=fischSchatten.group;g.visible=zeig;
+  if(zeig){const r=p==='drill'?.35:Math.max(.25,rest*1.1),w=p==='drill'?an.yaw+Math.PI/2+an.d.v*.6:an.winkel+rest*.5;
+    g.position.set(an.bob.x+Math.sin(w)*r,an.bob.y,an.bob.z+Math.cos(w)*r);g.rotation.y=p==='drill'?an.yaw+(an.d.zug<0?1.2:-1.2):w;g.scale.setScalar(an.f.cm/100);fischSchatten.update(dt)}
+}
+
+/* ---------- Koop ---------- */
+let lageT=0,vanT=0;const fangMelden=f=>v?.sende({t:'ereignis',was:'fang',art:f.art,kg:f.kg,shiny:!!f.shiny,promi:f.promi||null});
+const spielername=id=>{const p=v?.spieler.get(id);return p?p.name:'Jemand'};
+// Gast: Der gemeinsame Teil ist neu
+function gastNeu(namen){if(!koop)return;haus();if(namen.includes('gut'))gutNeu=true;menu.neuZeichnen()}
+function gastNein(g){speichern();if(!koop)return;umziehen();menu.neuZeichnen();menu.meldung(`Das hat nicht geklappt: ${g}.`)}
+if(v){
+  andere=makeMitspieler({THREE,C,ground,blob,halten:a=>gut.halten(a),schatten:()=>opt.S===2,innen:(x,z)=>hut.inside(x,z),platsch:(x,z,k)=>water.splash(x,z,k)});scene.add(andere.group);
+  const schilder=document.createElement('div');schilder.style.cssText='position:fixed;inset:0;pointer-events:none';schilder.id='namen';$('labels').after(schilder);andere.namen(schilder);
+  koop=makeKoopMenue({v,melde:t=>menu.meldung(t)});let grund='';
+  // Nicht alle auf demselben Fleck anfangen
+  {const k=[0,1.1,-1.1,2.2,-2.2][v.ich-1]||0,x=pl.x+Math.cos(cab.rot)*k,z=pl.z-Math.sin(cab.rot)*k;if(!blocked(x,z,pl.y)){pl.x=x;pl.z=z;pl.y=ground(x,z)}}
+  if(!istGast&&window.bergsee?.bereit){koop.codeBereit(false);const da=performance.now();
+    bergsee.bereit().then(f=>{if(f){grund=f;koop.nachricht(null,f)}else{koop.codeBereit(true);if(performance.now()-da>1500){menu.meldung('Die Einladung gilt jetzt. Oben rechts kannst du den Code kopieren.');ton('auftrag')}}});
+    bergsee.status(s=>{if(s?.schritt==='getrennt'){koop.codeBereit(false);koop.nachricht(null,'Die Verbindung für Freunde ist weg. Eröffne das Spiel neu.')}})}
+  if(!istGast){
+    gastgeber=ABGLEICH.makeGastgeber({s:st,sende:m=>v.sende(m),letzte:st.koopLetzte||alt?.koopLetzte,geaendert(namen){speichern();haus();if(namen.includes('gut'))gutNeu=true;menu.neuZeichnen()}});
+    v.auf('auftrag',(m,von)=>gastgeber.auftrag(von,m.nr,m.ops,m.wer));
+    v.auf('welt?',(m,von)=>{v.sende({t:'welt',weltId:st.weltId,...gastgeber.beitritt(von,m.wer)},von);vanT=0});
+  }
+  for(const p of v.spieler.values())if(p.id!==v.ich)andere.da(p);
+  v.auf('spieler-da',p=>{andere.da(p);koop.spieler();if(!p.wieder)koop.nachricht(null,p.name+' ist jetzt dabei.');v.sende({t:'look',look:{...st.aussehen}})});
+  v.auf('spieler-weg',p=>{andere.weg(p.id);schritte.delete(p.id);koop.spieler();koop.nachricht(null,p.name+' ist weg.')});
+  v.auf('look',(m,von)=>{andere.look(von,m.look);koop.spieler()});v.auf('lage',(m,von)=>andere.lage(von,m));v.auf('chat',(m,von)=>koop.nachricht(von,m.text));
+  v.auf('getrennt',m=>{if(m.endgueltig){menu.schliesse();speichern()}koop.status(grund||m.grund,m.endgueltig)});v.auf('wieder-da',()=>koop.status(null));
+  const zahl=(x,a,b)=>typeof x==='number'&&x>=a&&x<=b;
+  v.auf('ereignis',(m,von)=>{
+    if(m.was==='tuer'&&typeof m.offen==='boolean')tuer(m.offen);
+    else if(m.was==='fang'&&zahl(m.kg,0,500)&&Object.hasOwn(REGELN.FISCHE,m.art)){const p=typeof m.promi==='string'&&TAL.promi(m.promi);
+      koop.nachricht(null,`${spielername(von)} hat ${p?p.name:(m.shiny?'ein Shiny: ':'')+REGELN.FISCHE[m.art].name} mit ${m.kg.toFixed(1).replace('.',',')} kg gefangen!`)}
+    else if(!istGast||von!==1)return; // der Rest kommt nur vom Gastgeber
+    else if(m.was==='meldung'&&typeof m.text==='string'){menu.meldung(m.text.slice(0,200));if(['fertig','auftrag','hupe','wagentuer'].includes(m.ton))ton(m.ton,m.ton==='hupe'||m.ton==='wagentuer'?van:undefined);if(m.ton==='hupe')van?.m.honk();if(m.ton==='wagentuer')van?.m.doors(false)}
+    else if(m.was==='blitz'&&zahl(m.kraft,0,2)&&zahl(m.entfernung,0,1e4))blitz(m.kraft,m.entfernung);
+    else if(m.was==='wagen'&&van&&[null,'her','da','weg'].includes(m.phase)&&zahl(m.d,0,1e3)&&zahl(m.v,0,20)){
+      if(m.phase!==van.phase){van.phase=m.phase;van.d=m.d;if(!m.phase)van.punkt={x:1e6,z:0}}van.zd=m.d;van.zv=m.v;if(typeof m.tuer==='boolean'&&tuerT<=0)tuer(m.tuer)}
+  });
+}
+if(van){van.zd=0;van.zv=0}
+function koopTakt(dt){
+  if(!v)return;tuerT-=dt;
+  if(istGast)gast.takt(dt,menu.haelt);
+  else{gastgeber.takt(dt);const faehrt=van&&(van.phase==='her'||van.phase==='weg');if((vanT-=dt)<=0){vanT=faehrt?.2:1;v.sende({t:'ereignis',was:'wagen',phase:van?.phase||null,d:van?.d||0,v:van?.v||0,...(tuerT<=0?{tuer:hut.door.open}:{})})}}
+  andere.update(dt,camera);
+  // Zwei haben sich im selben Augenblick auf denselben Platz gesetzt: einer rückt weiter
+  if(sit&&[...andere.alle.values()].some(p=>p.id<v.ich&&p.sit&&Math.hypot(p.sit.x-sit.x,p.sit.z-sit.z)<.5)){aufstehen();sitzen()}
+  if((lageT-=dt)<=0){lageT=1/12;v.sende(baueLage({pl,yaw:charYaw,v:moved,sit,an,pose,rute:rodOn,innen:hut.inside(pl.x,pl.z),boden:M.height}))}
+}
+$('heim').onclick=async()=>{menu.schliesse();speichern();try{sessionStorage.removeItem('koop')}catch(e){}if(v)v.trenne();try{if(wahl?.rolle==='gastgeber')await window.bergsee?.beende()}catch(e){}location.href='start.html'};
+
+/* ---------- Schleife ---------- */
+const clock=new THREE.Clock();let frames=0,acc=0;
+charYaw=yawAlt=pl.yaw;
+window.spiel={v,gast,gastgeber,andere,koop,speichern,einbau,anbau,gut,sprung,haus,tal(x){if(x!==undefined)sprungT=x;return sprungF},himmel,klang,automat,van,stand,kundschaft,angel:()=>an,setAngel(x){Object.assign(an,x)},ausholen,werfen,st,menu,hut,camp,char,naechstes,sicht:x=>third=x,wo:()=>({sit,third}),M,pl,opt,cam,apply,blocked,ground,renderer,scene,camera,water,plants,huts,fps:0,fly:null};
+function flyEnd(){
+  const a=flyLog,s=a.reduce((x,y)=>x+y,0),sorted=[...a].sort((x,y)=>y-x),slow=sorted[Math.floor(a.length*.01)];
+  spiel.fly={avg:Math.round(a.length/s),low:Math.round(1/slow),frames:a.length};cam('all');
+  hud(`Rundflug beendet: im Schnitt ${spiel.fly.avg} Bilder pro Sekunde, in den langsamsten Momenten ${spiel.fly.low}.`);
+}
+// Allein steht die Welt in Menüs still, im Koop läuft sie für alle weiter
+const welt=(dt,ruht)=>{if(v)ruht=false;lieferwagen(dt,ruht);kunden(dt,ruht);wetter(dt,ruht);tal(dt,ruht)};
+let zuletzt=0;
+function frame(){
+  zuletzt=performance.now();const raw=clock.getDelta(),dt=Math.min(raw,v?.5:.1);time.value+=dt;frames++;acc+=raw;
+  if(acc>=1){spiel.fps=Math.round(frames/acc);frames=acc=0;if(!$('opts').hidden)$('fps').textContent=`${spiel.fps} Bilder pro Sekunde, ${Math.round(spiel.tris/1000)}k Dreiecke`;if(mode==='walk')hud(zoneInfo())}
+  if(mode==='walk'){
+    const zu=!!menu.offen,fest=zu||!!an,f=fest?0:(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),r=fest?0:(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),w=REGELN.werte(st);
+    let v=0;
+    if(f||r){
+      if(sit)aufstehen();
+      const lauf=(keys.ShiftLeft||keys.ShiftRight)&&w.rennen,s=(lauf?6:2.8)*w.tempo*dt/Math.hypot(f,r),dx=(-Math.sin(pl.yaw)*f+Math.cos(pl.yaw)*r)*s,dz=(-Math.cos(pl.yaw)*f-Math.sin(pl.yaw)*r)*s,L=Math.hypot(dx,dz),n=Math.ceil(L/.15),x0=pl.x,z0=pl.z;
+      for(let i=0;i<n;i++)step(dx/n,dz/n);
+      v=Math.hypot(pl.x-x0,pl.z-z0)/Math.max(dt,.001);pl.bob+=v*dt*1.9;
+      const ziel=Math.atan2(-dx,-dz);charYaw+=Math.atan2(Math.sin(ziel-charYaw),Math.cos(ziel-charYaw))*Math.min(1,dt*11);
+    }
+    moved+=(v-moved)*Math.min(1,dt*10);
+    // In Menüs steht die Zeit still, damit niemand beim Kochen verhungert
+    if(!zu)for(const n of REGELN.zeit(st,dt,sit?0:moved>4.2?2:1))menu.meldung(`Der Boost von ${n} ist vorbei.`);
+    else if(andere&&st.bestellung)st.bestellung.rest=Math.max(0,st.bestellung.rest-dt);
+    pl.y+=(ground(pl.x,pl.z)-pl.y)*Math.min(1,dt*12);
+    angeln(dt);welt(dt,zu);menu.tipp(zu||an?'':naechstes()?.text||(kann?'Leertaste halten: Auswerfen':''));menu.zeichne(dt);
+    kamera();shadow(pl.x,pl.z,40);  }else if(mode==='fly'){
+    v?welt(dt):wetter(dt,false);shadow(0,-5,150);if(flyT>.02)flyLog.push(raw);flyT+=raw/45;
+    if(flyT>=1)flyEnd();else{flyP.getPoint(flyT,camera.position);camera.lookAt(flyL.getPoint(flyT,tmp))}
+  }else{
+    v?welt(dt):wetter(dt,false);shadow(0,-5,150);orbit.target.clamp(V(-95,0,-95),V(95,50,100));orbit.update();
+    const p=camera.position;if(Math.abs(p.x)<HALF&&Math.abs(p.z)<HALF)p.y=Math.max(p.y,cy(p.x,p.z,1.2));
+  }
+  camera.updateMatrixWorld();freieSicht();figur(dt,moved);if(mode==='walk')angelBild(dt);koopTakt(dt);hoeren(dt,!!menu.offen);if(automat)automat.m.update(dt);einbau.update(dt,camera);anbau.update(dt,camera);gut.update(dt,camera);sprung.update(dt);hut.update(dt,camera);camp.update(dt,camera);for(const q of flames)q.update(dt,camera);
+  if(shadowLater>0&&(shadowLater-=dt)<=0)renderer.shadowMap.needsUpdate=true;if((opt.S===2||van?.v>.1)&&mode==='walk')renderer.shadowMap.needsUpdate=true;
+  plants.update(time.value,camera);water.update(dt,camera);
+  renderer.render(scene,camera);spiel.tris=renderer.info.render.triangles;spiel.calls=renderer.info.render.calls;
+  for(const l of labels){tmp.copy(l.p).project(camera);const on=labelsOn&&tmp.z<1;l.el.style.display=on?'':'none';if(on)l.el.style.transform=`translate(${(tmp.x+1)/2*innerWidth}px,${(1-tmp.y)/2*innerHeight}px) translate(-50%,-50%)`}
+}
+haus(true);gut.setze(st.tal.gut);apply();const h=location.hash.slice(1);cam(views[h]||h==='fly'?h:'walk');
+for(const i of SYMBOLE.ids)SYMBOLE.url(i);for(const a in REGELN.FISCHE)makeFish({THREE,C,art:a,cm:50,shiny:false}).dispose();
+spiel.frame=frame;renderer.setAnimationLoop(frame);$('load').remove();
+// Ist das Fenster verdeckt, zeichnet der Browser nicht. Die gemeinsame Welt läuft trotzdem weiter
+if(v)setInterval(()=>{if(performance.now()-zuletzt>400)frame()},250);
+</script>
+</body>
+</html>
